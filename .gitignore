@@ -1,0 +1,60 @@
+# Generated Minecraft server data
+data/
+data*/
+
+# Generated mod packs and distributions
+mod-packs/cobblemon/
+mod-packs/direct-executable/
+mod-packs/complete-installs/
+mod-packs/cobblemon-launcher/
+mod-packs/minimal-executable/
+mod-packs/*.zip
+
+# Generated web content (keep index.html template)
+mod-packs/index.html
+
+# System files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Docker volumes and runtime files
+.docker/
+docker-compose.override.yml
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# IDE files
+.vscode/settings.json
+.vscode/launch.json
+.idea/
+*.swp
+*.swo
+*~
+
+# Backup files
+*.bak
+*.backup
+*.orig
+
+# Environment files with secrets
+.env.local
+.env.production
+.env.*.local
+
+# Runtime directories that get created
+crash-reports/
+libraries/
+versions/
+showdown/

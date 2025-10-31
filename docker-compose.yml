@@ -1,0 +1,118 @@
+services:
+  cobblemon:
+    profiles:
+      - cobblemon
+    image: itzg/minecraft-server:latest
+    tty: true
+    stdin_open: true
+    ports:
+      - "25565:25565"
+      - "24454:24454/udp"
+    environment:
+      OPS: |-
+        milk
+      EULA: "TRUE"
+      TYPE: "FABRIC"
+      VERSION: "1.21.1"
+      FABRIC_LOADER_VERSION: "0.16.14"
+      MEMORY: "4096M"
+      ONLINE_MODE: "false"
+      MODRINTH_PROJECTS: |-
+        cobblemon:1.6.1
+        easywhitelist:1.1.0
+        waystones:21.1.19+fabric-1.21.1
+        balm:21.0.46+fabric-1.21.1
+      USE_AIKAR_FLAGS: "true"
+      MODRINTH_DOWNLOAD_DEPENDENCIES: "optional"
+    volumes:
+      - "./global-whitelist.txt:/global-whitelist.txt"
+      - "./data:/data"
+  dinoworld:
+    image: itzg/minecraft-server:latest
+    profiles:
+      - dinoworld
+    tty: true
+    stdin_open: true
+    ports:
+      - "25566:25565"
+    environment:
+      OPS: |-
+        milk
+      EULA: "TRUE"
+      TYPE: "MODRINTH"
+      MODRINTH_MODPACK: "jurassic-world-rebirth"
+      MODRINTH_VERSION: "1.1.0"
+      MEMORY: "6144M"
+      ONLINE_MODE: "false"
+      MODRINTH_PROJECTS: |-
+        easywhitelist:1.0.1
+      USE_AIKAR_FLAGS: "true"
+      ENABLE_WHITELIST: "true"
+      WHITELIST: |-
+        obie
+        milk
+        shan
+        issa
+      MODRINTH_DOWNLOAD_DEPENDENCIES: "optional"
+    volumes:
+      - "./data2:/data"
+    restart: unless-stopped
+  bettermc:
+    image: itzg/minecraft-server:latest
+    profiles:
+      - bettermc
+    tty: true
+    stdin_open: true
+    ports:
+      - "25567:25565"
+    environment:
+      OPS: |-
+        milk
+      TYPE: "MODRINTH"
+      MODRINTH_MODPACK: "better-mc-fabric-bmc2"
+      MODRINTH_VERSION: "v26.5"
+      MEMORY: "6144M"
+      ONLINE_MODE: "false"
+      MODRINTH_PROJECTS: |-
+        easywhitelist:1.0.1
+      USE_AIKAR_FLAGS: "true"
+      ENABLE_WHITELIST: "true"
+      WHITELIST: |-
+        obie
+        milk
+        shan
+        issa
+      MODRINTH_DOWNLOAD_DEPENDENCIES: "optional"
+    volumes:
+      - "./data3:/data"
+    restart: unless-stopped
+
+  # Mod distribution service
+  mod-distribution:
+    image: nginx:alpine
+    profiles:
+      - mod-server
+    ports:
+      - "8080:80"
+    volumes:
+      - "./mod-packs:/usr/share/nginx/html"
+      - "./nginx.conf:/etc/nginx/nginx.conf:ro"
+    restart: unless-stopped
+    depends_on:
+      - pack-generator
+
+  # Service to generate complete installations and mod packs
+  pack-generator:
+    image: alpine:latest
+    profiles:
+      - mod-server
+    volumes:
+      - "./mod-packs:/output"
+      - "./data:/cobblemon-data:ro"
+      - "./data2:/dinoworld-data:ro"
+      - "./data3:/bettermc-data:ro"
+      - "./scripts:/scripts:ro"
+    command: sh -c "apk add --no-cache wget curl zip && /scripts/generate-complete-installs.sh"
+    restart: "no"
+    environment:
+      - WGET_OPTS=--no-check-certificate
