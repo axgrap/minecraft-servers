@@ -3,12 +3,7 @@ data/
 data*/
 
 # Generated mod packs and distributions
-mod-packs/cobblemon/
-mod-packs/direct-executable/
-mod-packs/complete-installs/
-mod-packs/cobblemon-launcher/
-mod-packs/minimal-executable/
-mod-packs/*.zip
+mod-packs/*
 
 # Generated web content (keep index.html template)
 mod-packs/index.html

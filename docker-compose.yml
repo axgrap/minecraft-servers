@@ -1,73 +1,89 @@
+# DYNAMIC MINECRAFT SERVER CONFIGURATION
+#
+# To switch servers:
+# 1. Comment out the current active server (add # at start of each line)
+# 2. Uncomment your desired server (remove # from start of each line)
+# 3. Make sure it uses profile "server" and mounts "./data:/data"
+# 4. Run: ./start-server.sh
+#
+# The mod pack generator will automatically detect the active server configuration!
+
 services:
-  cobblemon:
+  # COBBLEMON SERVER - Uncomment to use
+  # cobblemon:
+  #   profiles:
+  #     - server
+  #   image: itzg/minecraft-server:latest
+  #   tty: true
+  #   stdin_open: true
+  #   ports:
+  #     - "25565:25565"
+  #     - "24454:24454/udp"
+  #   environment:
+  #     OPS: |-
+  #       milk
+  #     EULA: "TRUE"
+  #     TYPE: "FABRIC"
+  #     VERSION: "1.21.1"
+  #     FABRIC_LOADER_VERSION: "0.16.14"
+  #     MEMORY: "4096M"
+  #     ONLINE_MODE: "false"
+  #     MODRINTH_PROJECTS: |-
+  #       cobblemon:1.6.1
+  #       easywhitelist:1.1.0
+  #       waystones:21.1.19+fabric-1.21.1
+  #       balm:21.0.46+fabric-1.21.1
+  #     USE_AIKAR_FLAGS: "true"
+  #     MODRINTH_DOWNLOAD_DEPENDENCIES: "optional"
+  #   volumes:
+  #     - "./global-whitelist.txt:/global-whitelist.txt"
+  #     - "./data:/data"
+
+  # DINOWORLD SERVER - Uncomment to use
+  # dinoworld:
+  #   image: itzg/minecraft-server:latest
+  #   profiles:
+  #     - server
+  #   tty: true
+  #   stdin_open: true
+  #   ports:
+  #     - "25565:25565"
+  #   environment:
+  #     OPS: |-
+  #       milk
+  #     EULA: "TRUE"
+  #     TYPE: "MODRINTH"
+  #     MODRINTH_MODPACK: "jurassic-world-rebirth"
+  #     MODRINTH_VERSION: "1.1.0"
+  #     MEMORY: "6144M"
+  #     ONLINE_MODE: "false"
+  #     MODRINTH_PROJECTS: |-
+  #       easywhitelist:1.0.1
+  #     USE_AIKAR_FLAGS: "true"
+  #     ENABLE_WHITELIST: "true"
+  #     WHITELIST: |-
+  #       obie
+  #       milk
+  #       shan
+  #       issa
+  #     MODRINTH_DOWNLOAD_DEPENDENCIES: "optional"
+  #   volumes:
+  #     - "./data:/data"
+  #   restart: unless-stopped
+
+  # BETTERMC SERVER - Currently active
+  bettermc:
     profiles:
-      - cobblemon
+      - server
     image: itzg/minecraft-server:latest
     tty: true
     stdin_open: true
     ports:
       - "25565:25565"
-      - "24454:24454/udp"
     environment:
       OPS: |-
         milk
       EULA: "TRUE"
-      TYPE: "FABRIC"
-      VERSION: "1.21.1"
-      FABRIC_LOADER_VERSION: "0.16.14"
-      MEMORY: "4096M"
-      ONLINE_MODE: "false"
-      MODRINTH_PROJECTS: |-
-        cobblemon:1.6.1
-        easywhitelist:1.1.0
-        waystones:21.1.19+fabric-1.21.1
-        balm:21.0.46+fabric-1.21.1
-      USE_AIKAR_FLAGS: "true"
-      MODRINTH_DOWNLOAD_DEPENDENCIES: "optional"
-    volumes:
-      - "./global-whitelist.txt:/global-whitelist.txt"
-      - "./data:/data"
-  dinoworld:
-    image: itzg/minecraft-server:latest
-    profiles:
-      - dinoworld
-    tty: true
-    stdin_open: true
-    ports:
-      - "25566:25565"
-    environment:
-      OPS: |-
-        milk
-      EULA: "TRUE"
-      TYPE: "MODRINTH"
-      MODRINTH_MODPACK: "jurassic-world-rebirth"
-      MODRINTH_VERSION: "1.1.0"
-      MEMORY: "6144M"
-      ONLINE_MODE: "false"
-      MODRINTH_PROJECTS: |-
-        easywhitelist:1.0.1
-      USE_AIKAR_FLAGS: "true"
-      ENABLE_WHITELIST: "true"
-      WHITELIST: |-
-        obie
-        milk
-        shan
-        issa
-      MODRINTH_DOWNLOAD_DEPENDENCIES: "optional"
-    volumes:
-      - "./data2:/data"
-    restart: unless-stopped
-  bettermc:
-    image: itzg/minecraft-server:latest
-    profiles:
-      - bettermc
-    tty: true
-    stdin_open: true
-    ports:
-      - "25567:25565"
-    environment:
-      OPS: |-
-        milk
       TYPE: "MODRINTH"
       MODRINTH_MODPACK: "better-mc-fabric-bmc2"
       MODRINTH_VERSION: "v26.5"
@@ -84,7 +100,7 @@ services:
         issa
       MODRINTH_DOWNLOAD_DEPENDENCIES: "optional"
     volumes:
-      - "./data3:/data"
+      - "./data:/data"
     restart: unless-stopped
 
   # Mod distribution service
@@ -101,18 +117,17 @@ services:
     depends_on:
       - pack-generator
 
-  # Service to generate complete installations and mod packs
+  # Service to generate mod packs and direct executable
   pack-generator:
     image: alpine:latest
     profiles:
       - mod-server
     volumes:
       - "./mod-packs:/output"
-      - "./data:/cobblemon-data:ro"
-      - "./data2:/dinoworld-data:ro"
-      - "./data3:/bettermc-data:ro"
+      - "./data:/server-data:ro"
       - "./scripts:/scripts:ro"
-    command: sh -c "apk add --no-cache wget curl zip && /scripts/generate-complete-installs.sh"
+      - "./docker-compose.yml:/docker-compose.yml:ro"
+    command: sh -c "apk add --no-cache wget curl zip gawk && /scripts/generate-all.sh"
     restart: "no"
     environment:
       - WGET_OPTS=--no-check-certificate

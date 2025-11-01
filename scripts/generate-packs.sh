@@ -5,17 +5,29 @@ set -e
 
 echo "Generating mod packs for clients..."
 
-# Create output directories
-mkdir -p /output/cobblemon /output/dinoworld /output/bettermc
-mkdir -p /output/cobblemon/mods /output/dinoworld/mods /output/bettermc/mods
+# Check if we have detected servers from the parser
+if [ -z "$DETECTED_SERVERS" ]; then
+    echo "❌ No DETECTED_SERVERS environment variable found"
+    echo "💡 This script should be called after parse-compose.sh"
+    exit 1
+fi
+
+echo "📦 Will generate packs for: $DETECTED_SERVERS"
 
 # Function to create a client mod pack
 create_mod_pack() {
     local server_name="$1"
     local data_dir="$2"
+    local minecraft_version="$3"
+    local fabric_version="$4"
+    local server_type="$5"
     local output_dir="/output/$server_name"
     
-    echo "Processing $server_name..."
+    echo "Processing $server_name (MC: $minecraft_version, Type: $server_type)..."
+    
+    # Create output directory
+    mkdir -p "$output_dir"
+    mkdir -p "$output_dir/mods"
     
     # Wait for server data to be available
     while [ ! -d "$data_dir/mods" ]; do
@@ -55,7 +67,7 @@ create_mod_pack() {
       "gameDir": "$(pwd)/$server_name",
       "icon": "Furnace",
       "lastUsed": "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)",
-      "lastVersionId": "fabric-loader-0.16.14-1.21.1",
+      "lastVersionId": "fabric-loader-$fabric_version-$minecraft_version",
       "name": "$server_name",
       "type": "custom"
     }
@@ -109,82 +121,120 @@ EOF
 
     # Create zip file
     cd /output
-    zip -r "$server_name-client-pack.zip" "$server_name/"
+    zip -r "$server_name.zip" "$server_name/"
     
-    echo "Created client pack: $server_name-client-pack.zip"
+    echo "Created client pack: $server_name.zip"
 }
 
-# Generate packs for each server
-if [ -d "/cobblemon-data" ]; then
-    create_mod_pack "cobblemon" "/cobblemon-data"
-fi
+# Generate packs for detected servers
+IFS=','
+for server_info in $DETECTED_SERVERS; do
+    IFS=':'
+    set -- $server_info
+    server_name="$1"
+    minecraft_version="$2"
+    fabric_version="$3"
+    server_type="$4"
+    data_path="$5"
+    
+    echo "🎯 Generating pack for: $server_name"
+    create_mod_pack "$server_name" "$data_path" "$minecraft_version" "$fabric_version" "$server_type"
+    IFS=','
+done
 
-if [ -d "/dinoworld-data" ]; then
-    create_mod_pack "dinoworld" "/dinoworld-data"
-fi
-
-if [ -d "/bettermc-data" ]; then
-    create_mod_pack "bettermc" "/bettermc-data"
-fi
-
-# Create index page
-cat > /output/index.html << 'EOF'
+# Generate dynamic index page
+generate_index_page() {
+    local server_count=0
+    local servers_html=""
+    local page_title="Minecraft Servers"
+    
+    # Count servers and generate HTML sections
+    IFS=','
+    for server_info in $DETECTED_SERVERS; do
+        IFS=':'
+        set -- $server_info
+        server_name="$1"
+        minecraft_version="$2"
+        fabric_version="$3"
+        server_type="$4"
+        
+        server_count=$((server_count + 1))
+        
+        # Determine server description based on name
+        case "$server_name" in
+            "cobblemon") description="Pokemon-themed Minecraft adventure!" ;;
+            "dinoworld") description="Jurassic World adventure with dinosaurs!" ;;
+            "bettermc") description="Enhanced Minecraft experience!" ;;
+            *) description="Modded Minecraft server" ;;
+        esac
+        
+        # Generate server section HTML
+        servers_html="$servers_html
+        <div class=\"server-section\">
+            <h2>$server_name Server</h2>
+            <p>$description</p>
+            <p><small>Minecraft $minecraft_version • $server_type</small></p>
+            <a href=\"$server_name.zip\" class=\"download\">Basic Mod Pack</a>
+            <a href=\"direct-executable/$server_name-DIRECT/\" class=\"download\">Direct Launcher</a>
+        </div>"
+        
+        IFS=','
+    done
+    
+    # Set page title for single server
+    if [ "$server_count" -eq 1 ]; then
+        first_server=$(echo "$DETECTED_SERVERS" | cut -d',' -f1 | cut -d':' -f1)
+        page_title="$first_server Server"
+    fi
+    
+    # Generate complete HTML
+    cat > /output/index.html << EOF
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Minecraft Server Mod Packs</title>
+    <meta charset="UTF-8">
+    <title>$page_title</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 40px; background-color: #1e1e1e; color: #fff; }
-        .container { max-width: 800px; margin: 0 auto; }
-        .server-pack { background: #333; padding: 20px; margin: 20px 0; border-radius: 8px; }
-        .download-btn { background: #4CAF50; color: white; padding: 10px 20px; text-decoration: none; border-radius: 4px; display: inline-block; margin: 10px 5px 0 0; }
-        .download-btn:hover { background: #45a049; }
-        .info-btn { background: #008CBA; }
-        .info-btn:hover { background: #007B9A; }
-        h1 { color: #4CAF50; }
-        .instructions { background: #444; padding: 15px; border-left: 4px solid #4CAF50; margin: 15px 0; }
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 50px auto; padding: 20px; background: #1a1a1a; color: #fff; }
+        .header { text-align: center; margin-bottom: 40px; }
+        .server-section { background: #333; padding: 20px; margin: 20px 0; border-radius: 8px; text-align: center; }
+        .download { background: #2196F3; color: white; padding: 15px 30px; text-decoration: none; border-radius: 8px; display: inline-block; font-size: 16px; font-weight: bold; margin: 10px; }
+        .download:hover { background: #1976D2; }
+        .instructions { background: #333; padding: 20px; border-radius: 8px; margin: 20px 0; }
+        .step { margin: 15px 0; padding: 10px; background: #444; border-radius: 4px; }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>🎮 Minecraft Server Mod Packs</h1>
-        <p>Download the appropriate mod pack for the server you want to join:</p>
-        
-        <div class="server-pack">
-            <h2>🐉 Cobblemon Server</h2>
-            <p>Pokemon-themed adventure with Cobblemon, Waystones, and more!</p>
-            <a href="cobblemon-client-pack.zip" class="download-btn">📦 Download Cobblemon Pack</a>
-            <a href="cobblemon/INSTALL.txt" class="download-btn info-btn">📋 Installation Guide</a>
-        </div>
-        
-        <div class="server-pack">
-            <h2>🦕 Dino World Server</h2>
-            <p>Jurassic World adventure with dinosaurs and prehistoric creatures!</p>
-            <a href="dinoworld-client-pack.zip" class="download-btn">📦 Download Dino World Pack</a>
-            <a href="dinoworld/INSTALL.txt" class="download-btn info-btn">📋 Installation Guide</a>
-        </div>
-        
-        <div class="server-pack">
-            <h2>⚡ Better MC Server</h2>
-            <p>Enhanced Minecraft experience with performance and quality-of-life mods!</p>
-            <a href="bettermc-client-pack.zip" class="download-btn">📦 Download Better MC Pack</a>
-            <a href="bettermc/INSTALL.txt" class="download-btn info-btn">📋 Installation Guide</a>
-        </div>
-        
-        <div class="instructions">
-            <h3>📖 General Instructions:</h3>
-            <ol>
-                <li>Download the mod pack for your desired server</li>
-                <li>Extract the ZIP file</li>
-                <li>Follow the INSTALL.txt instructions included in each pack</li>
-                <li>Make sure you have Minecraft Java Edition and Fabric Loader installed</li>
-                <li>Contact the server admin if you need help!</li>
-            </ol>
-        </div>
+    <div class="header">
+        <h1>$page_title</h1>
+        <p>Easy mod pack downloads for all available servers</p>
+    </div>
+    
+    $servers_html
+    
+    <div class="instructions">
+        <h3>Quick Setup Options:</h3>
+        <div class="step"><strong>Basic Mod Pack:</strong> Download the .zip file and install mods manually to your Minecraft instance</div>
+        <div class="step"><strong>Direct Launcher:</strong> Download direct-executable folder with auto-launcher scripts</div>
+        <div class="step">For direct launcher: Extract and run the appropriate script for your OS</div>
+        <div class="step">Server Address: <code>localhost:25565</code> (if running locally)</div>
+    </div>
+    
+    <div class="instructions">
+        <h3>Requirements:</h3>
+        <ul>
+            <li>Minecraft Java Edition</li>
+            <li>Java 17+ (<a href="https://adoptium.net/" style="color: #2196F3;">download here</a>)</li>
+            <li>Appropriate Fabric/Forge loader (see server details)</li>
+        </ul>
     </div>
 </body>
 </html>
 EOF
+}
+
+# Generate the index page
+generate_index_page
 
 echo "All mod packs generated successfully!"
 echo "Access them at: http://your-server-ip:8080"

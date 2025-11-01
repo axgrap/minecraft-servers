@@ -5,11 +5,27 @@ set -e
 
 echo "Generating direct-executable Minecraft installations..."
 
-# Download URLs and versions
-MINECRAFT_VERSION="1.21.1"
-FABRIC_LOADER_VERSION="0.16.14"
-MINECRAFT_CLIENT_URL="https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/client.jar"
-FABRIC_LOADER_URL="https://meta.fabricmc.net/v2/versions/loader/$MINECRAFT_VERSION/$FABRIC_LOADER_VERSION/profile/json"
+# Check if we have detected servers from the parser
+if [ -z "$DETECTED_SERVERS" ]; then
+    echo "❌ No DETECTED_SERVERS environment variable found"
+    echo "💡 This script should be called after parse-compose.sh"
+    exit 1
+fi
+
+echo "🎯 Will generate executables for: $DETECTED_SERVERS"
+
+# Function to get Minecraft client URL for version
+get_minecraft_client_url() {
+    local version="$1"
+    # This is a simplified mapping - in practice you'd query the Minecraft version manifest
+    case "$version" in
+        "1.21.1") echo "https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/client.jar" ;;
+        "1.21") echo "https://piston-data.mojang.com/v1/objects/653e97a2d1d76f87653f02242d243cdee18a6611/client.jar" ;;
+        "1.20.4") echo "https://piston-data.mojang.com/v1/objects/fd19469fed4a4b4c15b2d5133985f0e3e7816a8a/client.jar" ;;
+        "1.20.1") echo "https://piston-data.mojang.com/v1/objects/84194a2f286ef7c14ed7ce0090dba59902951553/client.jar" ;;
+        *) echo "https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/client.jar" ;;  # Default to 1.21.1
+    esac
+}
 
 # Create base directories
 mkdir -p /output/direct-executable
@@ -19,9 +35,12 @@ cd /output/direct-executable
 create_direct_executable() {
     local server_name="$1"
     local data_dir="$2"
+    local minecraft_version="$3"
+    local fabric_version="$4"
+    local server_type="$5"
     local install_dir="/output/direct-executable/$server_name-DIRECT"
     
-    echo "Creating direct executable for $server_name..."
+    echo "Creating direct executable for $server_name (MC: $minecraft_version, Type: $server_type)..."
     
     # Wait for server data to be available
     while [ ! -d "$data_dir/mods" ]; do
@@ -38,7 +57,8 @@ create_direct_executable() {
     mkdir -p "$install_dir/minecraft/assets"
     
     echo "Downloading Minecraft client..."
-    if wget -q "$MINECRAFT_CLIENT_URL" -O "$install_dir/minecraft/client.jar"; then
+    local minecraft_client_url=$(get_minecraft_client_url "$minecraft_version")
+    if wget -q "$minecraft_client_url" -O "$install_dir/minecraft/client.jar"; then
         echo "✅ Downloaded Minecraft client"
     else
         echo "⚠️  Failed to download Minecraft client"
@@ -116,7 +136,7 @@ java -Xmx4G -Xms1G ^
     -cp "client.jar;mods/*" ^
     net.minecraft.client.main.Main ^
     --username %USERNAME% ^
-    --version $MINECRAFT_VERSION ^
+    --version $minecraft_version ^
     --gameDir . ^
     --assetsDir assets ^
     --assetIndex $MINECRAFT_VERSION ^
@@ -171,7 +191,7 @@ java -Xmx4G -Xms1G \\
     -cp "client.jar:mods/*" \\
     net.minecraft.client.main.Main \\
     --username "\$USERNAME" \\
-    --version $MINECRAFT_VERSION \\
+    --version $minecraft_version \\
     --gameDir . \\
     --assetsDir assets \\
     --assetIndex $MINECRAFT_VERSION \\
@@ -258,10 +278,21 @@ EOF
     echo "   Size: $(du -h "$server_name-DIRECT-EXECUTABLE.zip" | cut -f1)"
 }
 
-# Generate direct executable for cobblemon
-if [ -d "/cobblemon-data" ]; then
-    create_direct_executable "cobblemon" "/cobblemon-data"
-fi
+# Generate direct executables for detected servers
+IFS=','
+for server_info in $DETECTED_SERVERS; do
+    IFS=':'
+    set -- $server_info
+    server_name="$1"
+    minecraft_version="$2"
+    fabric_version="$3"
+    server_type="$4"
+    data_path="$5"
+    
+    echo "🎯 Generating executable for: $server_name"
+    create_direct_executable "$server_name" "$data_path" "$minecraft_version" "$fabric_version" "$server_type"
+    IFS=','
+done
 
 # Update the main index page to include direct executable option
 cat > /output/index.html << 'EOF'
