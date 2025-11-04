@@ -17,14 +17,31 @@ echo "🎯 Will generate executables for: $DETECTED_SERVERS"
 # Function to get Minecraft client URL for version
 get_minecraft_client_url() {
     local version="$1"
-    # This is a simplified mapping - in practice you'd query the Minecraft version manifest
-    case "$version" in
-        "1.21.1") echo "https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/client.jar" ;;
-        "1.21") echo "https://piston-data.mojang.com/v1/objects/653e97a2d1d76f87653f02242d243cdee18a6611/client.jar" ;;
-        "1.20.4") echo "https://piston-data.mojang.com/v1/objects/fd19469fed4a4b4c15b2d5133985f0e3e7816a8a/client.jar" ;;
-        "1.20.1") echo "https://piston-data.mojang.com/v1/objects/84194a2f286ef7c14ed7ce0090dba59902951553/client.jar" ;;
-        *) echo "https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/client.jar" ;;  # Default to 1.21.1
-    esac
+    echo "Fetching Minecraft client URL for version $version..." >&2
+    
+    # Query the official Minecraft version manifest
+    local manifest_url="https://launchermeta.mojang.com/mc/game/version_manifest.json"
+    local version_url=$(curl -s "$manifest_url" | grep -o "\"$version\":{[^}]*}" | grep -o '"url":"[^"]*"' | cut -d'"' -f4)
+    
+    if [ -z "$version_url" ]; then
+        echo "Could not find version $version in manifest, using fallback" >&2
+        # Fallback to a known working version
+        echo "https://piston-data.mojang.com/v1/objects/0e9a07b9bb3390602f977073aa12884a4ce12431/client.jar"
+        return
+    fi
+    
+    echo "Found version URL: $version_url" >&2
+    # Get the version-specific manifest to find client download URL
+    local client_url=$(curl -s "$version_url" | grep -o '"client":{[^}]*}' | grep -o '"url":"[^"]*"' | cut -d'"' -f4)
+    
+    if [ -z "$client_url" ]; then
+        echo "Could not find client URL in version manifest, using fallback" >&2
+        echo "https://piston-data.mojang.com/v1/objects/0e9a07b9bb3390602f977073aa12884a4ce12431/client.jar"
+        return
+    fi
+    
+    echo "Found client URL: $client_url" >&2
+    echo "$client_url"
 }
 
 # Create base directories
@@ -58,7 +75,7 @@ create_direct_executable() {
     
     echo "Downloading Minecraft client..."
     local minecraft_client_url=$(get_minecraft_client_url "$minecraft_version")
-    if wget -q "$minecraft_client_url" -O "$install_dir/minecraft/client.jar"; then
+    if curl -s -L "$minecraft_client_url" -o "$install_dir/minecraft/client.jar"; then
         echo "✅ Downloaded Minecraft client"
     else
         echo "⚠️  Failed to download Minecraft client"
@@ -295,10 +312,57 @@ for server_info in $DETECTED_SERVERS; do
 done
 
 # Update the main index page to include direct executable option
-cat > /output/index.html << 'EOF'
+# Generate dynamic HTML based on detected servers
+IFS=','
+for server_info in $DETECTED_SERVERS; do
+    IFS=':'
+    set -- $server_info
+    server_name="$1"
+    minecraft_version="$2"
+    fabric_version="$3"
+    server_type="$4"
+    
+    # Determine server description and icon based on name
+    case "$server_name" in
+        "cobblemon") 
+            description="Pokemon-themed Minecraft adventure!"
+            icon="🐉"
+            ;;
+        "dinoworld") 
+            description="Jurassic World adventure with dinosaurs!" 
+            icon="🦕"
+            ;;
+        "bettermc") 
+            description="Enhanced Minecraft experience with 200+ mods!"
+            icon="⚔️"
+            ;;
+        *) 
+            description="Modded Minecraft server"
+            icon="🎮"
+            ;;
+    esac
+    
+    # Generate server section (only for the first/main server)
+    server_section="        <div class=\"server-pack\">
+            <h2>$icon $server_name Server</h2>
+            <p>$description</p>
+            <a href=\"direct-executable/$server_name-DIRECT-EXECUTABLE.zip\" class=\"download-btn direct-btn\">🎯 DIRECT EXECUTABLE (EASIEST!)</a>
+            <a href=\"complete-installs/$server_name-COMPLETE-INSTALL.zip\" class=\"download-btn complete-btn\">🎁 PollyMC Installation</a>
+            <a href=\"$server_name.zip\" class=\"download-btn\">📦 Mods Only</a>
+            <a href=\"$server_name/INSTALL.txt\" class=\"download-btn info-btn\">📋 Manual Guide</a>
+        </div>"
+    
+    # Set launcher script names for instructions
+    launcher_bat="PLAY-$server_name.bat"
+    launcher_sh="play-$server_name.sh"
+    break  # Only process first server for main page
+done
+
+cat > /output/index.html << EOF
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="UTF-8">
     <title>Minecraft Server - Zero-Setup Installations</title>
     <style>
         body { font-family: Arial, sans-serif; margin: 40px; background-color: #1e1e1e; color: #fff; }
@@ -324,35 +388,28 @@ cat > /output/index.html << 'EOF'
         
         <div class="highlight">
             <h2>🚀 NEW: Direct Executable Client!</h2>
-            <p><strong>✨ NO LAUNCHER REQUIRED! NO AUTHENTICATION! ✨</strong></p>
+            <p><strong>⭐ NO LAUNCHER REQUIRED! NO AUTHENTICATION! ⭐</strong></p>
             <p>The <strong>ultimate zero-setup experience</strong>:</p>
             <div class="feature-list">
-                ✅ Direct Minecraft executable (no launcher!)<br>
-                ✅ No Microsoft account needed<br>
-                ✅ No PollyMC or MultiMC required<br>
-                ✅ All mods and configs included<br>
-                ✅ Just double-click and play<br>
-                ✅ Choose any username<br>
-                ✅ Portable - runs from anywhere
+                ✓ Direct Minecraft executable (no launcher!)<br>
+                ✓ No Microsoft account needed<br>
+                ✓ No PollyMC or MultiMC required<br>
+                ✓ All mods and configs included<br>
+                ✓ Just double-click and play<br>
+                ✓ Choose any username<br>
+                ✓ Portable - runs from anywhere
             </div>
             <p><em>Literally just download, extract, double-click - that's it!</em></p>
         </div>
         
-        <div class="server-pack">
-            <h2>🐉 Cobblemon Server</h2>
-            <p>Pokemon-themed adventure with Cobblemon, Waystones, and more!</p>
-            <a href="direct-executable/cobblemon-DIRECT-EXECUTABLE.zip" class="download-btn direct-btn">🎯 DIRECT EXECUTABLE (EASIEST!)</a>
-            <a href="complete-installs/cobblemon-COMPLETE-INSTALL.zip" class="download-btn complete-btn">🎁 PollyMC Installation</a>
-            <a href="cobblemon-client-pack.zip" class="download-btn">📦 Mods Only</a>
-            <a href="cobblemon/INSTALL.txt" class="download-btn info-btn">📋 Manual Guide</a>
-        </div>
+$server_section
         
         <div class="instructions">
             <h3>📖 Which Option Should I Choose?</h3>
             
             <p><strong>🎯 Direct Executable (EASIEST - Recommended!):</strong></p>
             <ul>
-                <li>✨ No launcher, no setup, no account needed!</li>
+                <li>⭐ No launcher, no setup, no account needed!</li>
                 <li>Direct Minecraft client with everything included</li>
                 <li>Just double-click to play</li>
                 <li>Choose any username you want</li>
@@ -381,7 +438,7 @@ cat > /output/index.html << 'EOF'
             <h3>🔧 System Requirements:</h3>
             <ul>
                 <li><strong>Java 17+</strong> (download from <a href="https://adoptium.net/" style="color: #4CAF50;">adoptium.net</a>)</li>
-                <li><strong>NO Minecraft account needed!</strong> ✨</li>
+                <li><strong>NO Minecraft account needed!</strong> ⭐</li>
                 <li><strong>4GB+ RAM</strong> recommended</li>
                 <li><strong>1GB+ free disk space</strong></li>
             </ul>
@@ -394,8 +451,8 @@ cat > /output/index.html << 'EOF'
                 <li><strong>Extract</strong> the ZIP file anywhere on your computer</li>
                 <li><strong>Double-click</strong> the launcher:
                     <ul>
-                        <li>Windows: <code>PLAY-cobblemon.bat</code></li>
-                        <li>Mac/Linux: <code>play-cobblemon.sh</code></li>
+                        <li>Windows: <code>$launcher_bat</code></li>
+                        <li>Mac/Linux: <code>$launcher_sh</code></li>
                     </ul>
                 </li>
                 <li><strong>Enter any username</strong> when prompted</li>
@@ -416,4 +473,3 @@ echo "  • No authentication needed"
 echo "  • Just download, extract, double-click"
 echo "  • Enter any username and play!"
 echo ""
-EOF
